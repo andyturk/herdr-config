@@ -26,9 +26,11 @@ Personal Herdr GUI customizations for transferring between machines.
   Expanded subfolders are remembered per working directory and machine,
   including across Herdr restarts.
 - `mods/tabs-files/` — cloned tab bar. It removes the Changes button and adds
-  a Lazygit button with a Git-style icon. Lazygit opens in the focused
-  directory, focuses an existing Lazygit terminal for that directory, and
-  closes its tab when Lazygit exits.
+  a Lazygit button with a Git-style icon. It opens a right-hand split in the
+  focused pane's working directory on the same machine, or focuses an existing
+  Lazygit terminal in that directory on that machine. If the focused pane has
+  no working directory, it shows an error instead of opening elsewhere. The
+  split closes when Lazygit exits.
 - `themes/solarized-dark.json` — Solarized Dark terminal and GUI theme.
 - `themes/solarized-light.json` — Solarized Light terminal and GUI theme.
 

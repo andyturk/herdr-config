@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, terminals, run, openOverlay, theme, window, layout, settings, readTextFile, exec } from "herdr";
+import { spaces, panes, focused, terminals, run, notify, openOverlay, theme, window, layout, settings, readTextFile, exec } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -10,6 +10,9 @@ function find(node, id) {
   }
   return null;
 }
+
+// Herdr uses bare local terminal IDs and machine/id for remote terminals.
+const terminalMachine = address => address.includes("/") ? address.split("/", 1)[0] : null;
 
 export default class Tabs extends View {
   init(_props, cx) {
@@ -21,12 +24,6 @@ export default class Tabs extends View {
     cx.timer.every(250, cx => this.reapLazygit(cx));
   }
 
-  currentFolder(space, tab) {
-    return panes().find(p => p.tab === tab?.id && p.focused)?.cwd
-      ?? panes().find(p => p.tab === tab?.id)?.cwd
-      ?? space?.folder;
-  }
-
   isLazygit(pane, terminal) {
     const argv = Array.isArray(terminal?.argv) ? terminal.argv.join(" ") : `${terminal?.argv ?? ""}`;
     const value = `${pane?.program?.key ?? ""} ${pane?.program?.name ?? ""} ${pane?.title ?? ""} ${terminal?.name ?? ""} ${argv}`;
@@ -34,11 +31,20 @@ export default class Tabs extends View {
   }
 
   openLazygit() {
-    const space = spaces().find(p => p.active), tab = space?.tabs.find(t => t.active), cwd = this.currentFolder(space, tab);
-    if (!space || !tab || !cwd) return;
+    const focus = focused();
+    const space = spaces().find(s => s.id === focus?.space);
+    const allPanes = panes();
+    const target = allPanes.find(p => p.pane === focus?.pane);
+    const cwd = target?.cwd;
+    if (!target?.terminal || !space || !cwd) {
+      notify({ title: "Cannot open Lazygit", body: "Focus a terminal pane with a working directory and try again.", level: "error" });
+      return;
+    }
+    // A right split inherits the source pane's machine, falling back to its space.
+    const on = terminalMachine(target.terminal) ?? space.machine ?? null;
     const allTerminals = terminals();
-    const existing = panes().find(p => {
-      if (!p.terminal || p.cwd !== cwd) return false;
+    const existing = allPanes.find(p => {
+      if (!p.terminal || p.cwd !== cwd || terminalMachine(p.terminal) !== on) return false;
       const terminal = allTerminals.find(t => t.address === p.terminal || t.id === p.terminal || t.terminal === p.terminal);
       return this.isLazygit(p, terminal);
     });
@@ -48,10 +54,10 @@ export default class Tabs extends View {
     }
     const token = `herdr-lazygit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     this.lazygitJobs.push({
-      tab: tab.id,
-      panes: new Set(panes().filter(p => p.tab === tab.id).map(p => p.pane)),
+      tab: target.tab,
+      panes: new Set(allPanes.filter(p => p.tab === target.tab).map(p => p.pane)),
       marker: `/tmp/${token}`,
-      on: space.machine
+      on
     });
     run("terminal.open", {
       argv: ["sh", "-lc", "lazygit; printf x > \"$1\"", "lazygit", `/tmp/${token}`],
